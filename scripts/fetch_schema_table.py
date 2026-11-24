@@ -9,7 +9,6 @@ Each schema gets one config file under ``config/schemas/``:
       name: Slots
       gid: "2096406242"
     output: Cell-Taxonomy.csv           # optional; defaults to <schema_name>.csv
-    version: "2026-10-02"               # optional; bump to force a refresh
 
 The tab is exported unauthenticated, so the sheet must be link-shared
 ("anyone with the link can view").

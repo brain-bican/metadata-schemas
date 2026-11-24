@@ -1,11 +1,9 @@
 name: Fetch Schema Tables from Google Sheets
 
+# Run by hand once a review round (or the LinkML pass) on a sheet is finished.
+# The fetched CSVs come back as a pull request against the branch the workflow
+# was run from, so the schema diff is reviewed before it lands.
 on:
-  push:
-    paths:
-      - 'config/schemas/**'
-      - 'scripts/fetch_schema_table.py'
-      - '.github/workflows/fetch_schema_tables.yaml'
   workflow_dispatch:
     inputs:
       schema:
@@ -18,11 +16,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: write
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.head_ref || github.ref }}
 
       - uses: actions/setup-python@v5
         with:
@@ -43,14 +40,29 @@ jobs:
             python3 scripts/fetch_schema_table.py --all
           fi
 
-      - name: Commit fetched tables
+      - name: Name the PR branch
+        env:
+          SCHEMA: ${{ inputs.schema }}
         run: |
-          git config user.name  "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/schemas
-          if git diff --cached --quiet; then
-            echo "No changes to commit."
-          else
-            git commit -m "chore: refresh schema tables from Google Sheets"
-            git push origin HEAD:${{ github.head_ref || github.ref_name }}
-          fi
+          LABEL="${SCHEMA:-all}"
+          echo "LABEL=$LABEL" >> "$GITHUB_ENV"
+          echo "PR_BRANCH=sheets-fetch/${LABEL}-$(date -u +%Y%m%d%H%M%S)" >> "$GITHUB_ENV"
+
+      # Opens nothing when the fetched tables match what is already committed.
+      # Note: a PR opened with GITHUB_TOKEN does not trigger other workflows, so
+      # the docs workflow will not run on it automatically.
+      - name: Open a pull request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          add-paths: docs/schemas
+          commit-message: "Refresh ${{ env.LABEL }} schema table(s) from Google Sheets"
+          branch: ${{ env.PR_BRANCH }}
+          base: ${{ github.ref_name }}
+          title: "Auto PR: refresh ${{ env.LABEL }} schema table(s) from Google Sheets"
+          body: |
+            Schema table(s) fetched from Google Sheets by the `fetch_schema_tables` workflow
+            (schema: `${{ env.LABEL }}`, run from `${{ github.ref_name }}`).
+
+            Review the CSV diff before merging; the sheet is the source, so fixes belong there.
+          delete-branch: true
