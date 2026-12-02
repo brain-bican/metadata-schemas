@@ -1,0 +1,11 @@
+Class,Relation,Target Class,Required,Multivalued,Description,Mappings
+,about,named thing,,,The entity that this information is about.,epi:about|IAO:0000136
+PatchClampEphysRecording,was_derived_from,PatchedCell,FALSE,FALSE,The patched cell that was recorded.,
+ImageStack,was_derived_from,PatchedCell,FALSE,FALSE,The biocytin-filled cell that was imaged.,
+NeuronReconstruction,was_derived_from,ImageStack,FALSE,FALSE,The image stack that the neuron was traced from.,
+EphysFeatureSet,about,PatchedCell,TRUE,FALSE,The patched cell that these features describe.,
+EphysFeatureSet,was_derived_from,PatchClampEphysRecording,FALSE,FALSE,The NWB recording that the features were computed from.,
+MorphologyFeatureSet,about,PatchedCell,TRUE,FALSE,The patched cell that these features describe.,
+MorphologyFeatureSet,was_derived_from,NeuronReconstruction,FALSE,FALSE,The reconstruction that the features were computed from.,
+CellTypeMapping,about,PatchedCell,TRUE,FALSE,The patched cell that was mapped.,
+CellTypeMapping,was_derived_from,DigitalAsset|CellTypeTaxonomy,FALSE,TRUE,"The inputs of the mapping: the cell x gene matrix it was computed from (a DigitalAsset: one file for all cells, 717 cells x 39,670 genes, log2, in the ABC atlas bucket, not one per cell) and the taxonomy the cell was mapped to (cell_taxonomy CellTypeTaxonomy: HMBA Basal Ganglia Consensus, macaque, CCN20250428).",

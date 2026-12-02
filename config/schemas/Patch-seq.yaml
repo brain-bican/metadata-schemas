@@ -1,0 +1,20 @@
+# Patch-seq schema (macaque striatum, Allen Institute): draft v0.1 for review,
+# in the BICAN schema template (docs/templates/). Built from the Patch-seq model
+# in brain-bican/models (patchseq/review_sheet/make_review_sheet.py).
+
+schema_name: Patch-seq
+gsheet_id: "1glQV0yRzEWfenu-W_dTLwCHBimMu7y81KE4_w_9jgug"
+
+# Row 2 of every tab explains the columns; it is not published.
+description_row: true
+
+tabs:
+  - name: 2_Fields_v0.1        # the version being published; change gid + name for a new version
+    gid: "1665045617"
+    output: Patch-seq.csv
+  - name: 3_Classes
+    gid: "950823233"
+    output: Patch-seq_Classes.csv
+  - name: 4_Relations
+    gid: "577869724"
+    output: Patch-seq_Relations.csv

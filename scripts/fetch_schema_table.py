@@ -1,23 +1,35 @@
 #!/usr/bin/env python3
-"""Fetch a schema table from a Google Sheet tab and save it as CSV.
+"""Fetch schema tables from Google Sheet tabs and save them as CSV.
 
 Each schema gets one config file under ``config/schemas/``:
 
-    schema_name: Cell-Taxonomy          # -> docs/schemas/Cell-Taxonomy/
-    gsheet_id: "1AC-jt..."
-    tab:
-      name: Slots
-      gid: "2096406242"
-    output: Cell-Taxonomy.csv           # optional; defaults to <schema_name>.csv
+    schema_name: Patch-seq              # -> docs/schemas/Patch-seq/
+    gsheet_id: "1KrYMnW..."
+    description_row: true               # row 2 explains the columns (BICAN template); dropped
+    tabs:
+      - name: Fields v0.1
+        gid: "123"
+        output: Patch-seq.csv           # optional; see below
+      - name: Classes
+        gid: "456"
+
+A single ``tab:`` mapping (instead of ``tabs:``) still works. ``output``
+defaults to ``<schema_name>.csv`` for the first tab and
+``<schema_name>_<tab name>.csv`` for the others. ``description_row`` can also
+be set per tab.
 
 The tab is exported unauthenticated, so the sheet must be link-shared
 ("anyone with the link can view").
 
-Schemasheets directive rows -- the ones whose first cell starts with ``>`` --
-are dropped; the real header row and the data rows are kept. The count of
-directive rows is NOT assumed: it varies by tab (1 for Prefixes/Subsets/
-ValueSets, 2 for Slots/Classes/Relations/Schema), so every leading ``>`` row is
-removed rather than a fixed number of lines.
+What is removed, so that only the schema itself is published:
+
+- schemasheets directive rows (first cell starts with ``>``); their count varies
+  by tab, so every such row is removed rather than a fixed number of lines;
+- the row explaining the columns, when ``description_row`` is true;
+- review and working columns: any column whose name starts with ``Review:``,
+  and ``Notes``, ``Definition Source``, ``Data Source`` and ``Source``
+  (see docs/templates/README.md). A config can keep some of them with
+  ``keep_columns: [Notes]``.
 
 Usage:
     python3 scripts/fetch_schema_table.py --all
@@ -43,7 +55,11 @@ SCHEMA_DIR = ROOT / "docs" / "schemas"
 
 EXPORT_URL = "https://docs.google.com/spreadsheets/d/{gsheet_id}/export?format=csv&gid={gid}"
 
-REQUIRED_KEYS = ("schema_name", "gsheet_id", "tab")
+REQUIRED_KEYS = ("schema_name", "gsheet_id")
+
+# Columns that help review or modeling but are not part of the published schema
+DROPPED_COLUMNS = ("Notes", "Definition Source", "Data Source", "Source")
+DROPPED_PREFIXES = ("Review:",)
 
 
 class ConfigError(Exception):
@@ -64,9 +80,21 @@ def load_config(path: Path) -> dict:
     if missing:
         raise ConfigError(f"{path}: missing required key(s): {', '.join(missing)}")
 
-    tab = cfg["tab"]
-    if not isinstance(tab, dict) or not tab.get("gid"):
-        raise ConfigError(f"{path}: 'tab' must be a mapping with a 'gid'")
+    if ("tab" in cfg) == ("tabs" in cfg):
+        raise ConfigError(f"{path}: give either 'tab' (one tab) or 'tabs' (a list), not both or neither")
+    tabs = [cfg["tab"]] if "tab" in cfg else cfg["tabs"]
+    if not isinstance(tabs, list) or not tabs:
+        raise ConfigError(f"{path}: 'tabs' must be a non-empty list")
+    for tab in tabs:
+        if not isinstance(tab, dict) or not tab.get("gid"):
+            raise ConfigError(f"{path}: every tab must be a mapping with a 'gid'")
+    outputs = [tab_output(cfg["schema_name"], tab, i) for i, tab in enumerate(tabs)]
+    if len(set(outputs)) != len(outputs):
+        raise ConfigError(f"{path}: two tabs would write the same file: {outputs}")
+    keep = cfg.get("keep_columns", [])
+    if not isinstance(keep, list):
+        raise ConfigError(f"{path}: 'keep_columns' must be a list of column names")
+    cfg["_tabs"] = tabs
 
     name = cfg["schema_name"]
     if "/" in name or name in (".", ".."):
@@ -102,6 +130,35 @@ def download_csv(gsheet_id: str, gid: str) -> str:
     return raw.decode("utf-8")
 
 
+def tab_output(schema_name: str, tab: dict, index: int) -> str:
+    if tab.get("output"):
+        return tab["output"]
+    if index == 0:
+        return f"{schema_name}.csv"
+    label = "".join(c if c.isalnum() or c in "-_." else "_" for c in str(tab.get("name", tab["gid"])))
+    return f"{schema_name}_{label}.csv"
+
+
+def is_dropped(column: str, keep: list[str]) -> bool:
+    name = column.strip()
+    if name in keep:
+        return False
+    return name in DROPPED_COLUMNS or name.startswith(DROPPED_PREFIXES)
+
+
+def drop_columns(rows: list[list[str]], keep: list[str]) -> tuple[list[list[str]], list[str]]:
+    """Remove review and working columns. Returns (rows, names of dropped columns)."""
+    header = rows[0]
+    kept_idx = [i for i, col in enumerate(header) if not is_dropped(col, keep)]
+    dropped = [header[i] for i in range(len(header)) if i not in kept_idx]
+    return [[row[i] if i < len(row) else "" for i in kept_idx] for row in rows], dropped
+
+
+def drop_empty_rows(rows: list[list[str]]) -> list[list[str]]:
+    """Rows left with no value once the review columns are gone (e.g. a pure comment row)."""
+    return [rows[0]] + [r for r in rows[1:] if any(c.strip() for c in r)]
+
+
 def strip_directive_rows(text: str) -> tuple[list[list[str]], int]:
     """Drop every row whose first cell starts with '>'. Returns (rows, dropped)."""
     rows = list(csv.reader(io.StringIO(text)))
@@ -115,30 +172,43 @@ def write_csv(rows: list[list[str]], dest: Path) -> None:
         csv.writer(fh, lineterminator="\n").writerows(rows)
 
 
-def fetch(cfg: dict) -> Path:
+def fetch_tab(cfg: dict, tab: dict, index: int) -> Path:
     name = cfg["schema_name"]
-    tab = cfg["tab"]
-    output = cfg.get("output") or f"{name}.csv"
-    dest = SCHEMA_DIR / name / output
+    dest = SCHEMA_DIR / name / tab_output(name, tab, index)
+    label = tab.get("name", tab["gid"])
 
     text = download_csv(str(cfg["gsheet_id"]), str(tab["gid"]))
-    rows, dropped = strip_directive_rows(text)
-
+    rows, directives = strip_directive_rows(text)
     if not rows:
-        raise ConfigError(f"{cfg['_path']}: tab gid={tab['gid']} produced no rows after stripping")
+        raise ConfigError(f"{cfg['_path']}: tab {label} produced no rows after stripping")
+
+    description = tab.get("description_row", cfg.get("description_row", False))
+    if description:
+        if len(rows) < 2:
+            raise ConfigError(f"{cfg['_path']}: tab {label} has no description row to drop")
+        rows = [rows[0]] + rows[2:]
+
+    rows, dropped_cols = drop_columns(rows, cfg.get("keep_columns", []))
+    rows = drop_empty_rows(rows)
     if len(rows) < 2:
         raise ConfigError(
-            f"{cfg['_path']}: tab gid={tab['gid']} left only a header row -- no data. "
+            f"{cfg['_path']}: tab {label} left only a header row -- no data. "
             "Check the gid points at the intended tab."
         )
 
     write_csv(rows, dest)
-    rel = dest.relative_to(ROOT)
+    removed = [f"{directives} directive row(s)"] + (["the description row"] if description else [])
+    if dropped_cols:
+        removed.append("columns " + ", ".join(dropped_cols))
     print(
-        f"{name}: tab {tab.get('name', tab['gid'])} -> {rel} "
-        f"({len(rows) - 1} data rows, {len(rows[0])} columns, {dropped} directive row(s) dropped)"
+        f"{name}: tab {label} -> {dest.relative_to(ROOT)} "
+        f"({len(rows) - 1} rows, {len(rows[0])} columns; removed {'; '.join(removed)})"
     )
     return dest
+
+
+def fetch(cfg: dict) -> list[Path]:
+    return [fetch_tab(cfg, tab, i) for i, tab in enumerate(cfg["_tabs"])]
 
 
 def collect_configs(args: argparse.Namespace) -> list[dict]:

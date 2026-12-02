@@ -1,8 +1,11 @@
 name: Fetch Schema Tables from Google Sheets
 
-# Run by hand once a review round (or the LinkML pass) on a sheet is finished.
-# The fetched CSVs come back as a pull request against the branch the workflow
-# was run from, so the schema diff is reviewed before it lands.
+# Run by hand once a review round (or the LinkML pass) on a sheet is finished,
+# or to share an example schema. The fetched CSVs come back as a pull request
+# against the branch the workflow was run from, so the schema diff is reviewed
+# before it lands. Only the schema is published: review columns (`Review: ...`),
+# Notes, Definition Source / Data Source / Source and the row explaining the
+# columns are removed by scripts/fetch_schema_table.py (see config/schemas/README.md).
 on:
   workflow_dispatch:
     inputs:
@@ -63,6 +66,9 @@ jobs:
           body: |
             Schema table(s) fetched from Google Sheets by the `fetch_schema_tables` workflow
             (schema: `${{ env.LABEL }}`, run from `${{ github.ref_name }}`).
+
+            Review columns (`Review: ...`), Notes, Definition Source, Data Source and Source,
+            and the row explaining the columns, are not published; they stay in the sheet.
 
             Review the CSV diff before merging; the sheet is the source, so fixes belong there.
           delete-branch: true

@@ -1,0 +1,21 @@
+Class Name,Description,Parent Class,Mixins,Abstract,Source Model
+PatchedCell,"A single neuron recorded by patch clamp in a brain slice (Pseq Prov: 'Patched Cell', box 5). Its electrophysiology is recorded, it is filled with biocytin for morphology, and its nucleus is extracted for sequencing (into a BarcodedCellSample).",DissociatedCellSample,,FALSE,Patch-seq
+PatchClampEphysRecording,The patch-clamp recording of one patched cell: one NWB file (on DANDI) with the test sweeps and the sweeps of all stimulus sets.,DigitalAsset,,FALSE,Patch-seq
+ImageStack,"A brightfield z-stack (TIF) of one biocytin-filled cell, taken after the slice was fixed and stained (on BIL). A cell can have several, at different magnifications: 10x to locate the cell in the section, 63x for the reconstruction (Pam, 2026-11-06).",DigitalAsset,,FALSE,Patch-seq
+NeuronReconstruction,"The 3D reconstruction of one neuron (SWC file, on BIL), traced from its image stack (automated tracing, then manually corrected).",DigitalAsset,,FALSE,Patch-seq
+StimulusSet,"A kind of stimulus applied in the patch-clamp recording: long square, short square, ramp or chirp (white paper, Table 2 and Figure 3). The same stimulus set is used for many cells; the sweeps a cell actually got are in its NWB file.",named thing,,FALSE,Patch-seq
+StimulusProtocol,"One MIES protocol (stimulus code), part of a stimulus set, e.g. X3LP_Rheo (long square steps, 10 pA apart, to find the rheobase). Each protocol has a MIES analysis function that decides the next amplitude for each cell while recording.",named thing,,FALSE,Patch-seq
+FeatureSet,"The features computed in one feature extraction run for one cell. The run's provenance (software, version, input file) is stated once here, not on each feature.",named thing,ProvEntity,TRUE,Patch-seq
+EphysFeatureSet,The electrophysiology features of one patched cell computed from the responses to one stimulus set in its NWB recording.,FeatureSet,,TRUE,Patch-seq
+LongSquareFeatureSet,"Features from the long square sweeps: 1 s current steps from below rest to above rheobase. Includes single AP features at rheobase (_rheo) and at rheobase + ~40 pA (_hero), spike train features, and the cross-sweep features (input resistance, tau, sag, f-I slope, rheobase, resting potential).",EphysFeatureSet,,FALSE,Patch-seq
+ShortSquareFeatureSet,Features from the short square sweeps: 3 ms current pulses at the lowest amplitude that elicits one action potential (_short_square).,EphysFeatureSet,,FALSE,Patch-seq
+RampFeatureSet,Features from the ramp sweeps: current increasing slowly (25 pA/s) until the cell fires (_ramp).,EphysFeatureSet,,FALSE,Patch-seq
+ChirpFeatureSet,"Features from the chirp sweeps: a sinusoidal current with increasing frequency (0.2-40 Hz in 20 s), used to measure the impedance and phase response (_chirp).",EphysFeatureSet,,FALSE,Patch-seq
+MorphologyFeatureSet,"The morphology features of one neuron, computed from its reconstruction.",FeatureSet,,FALSE,Patch-seq
+CellTypeMapping,"The result of mapping one patched cell's transcriptome to a cell type taxonomy with MapMyCells: the cluster it was mapped to, with the MapMyCells confidence values.",named thing,ProvEntity,FALSE,Patch-seq
+DissociatedCellSample,A sample of dissociated cells (for Patch-seq: one patched cell).,,,FALSE,Library Generation
+BarcodedCellSample,"The patched cell's nucleus, barcoded for sequencing.",,,FALSE,Library Generation
+LibraryAliquot,An aliquot of the patched cell's sequencing library.,,,FALSE,Library Generation
+DigitalAsset,"A file or set of files, e.g. the FASTQ files of a library aliquot on NeMO.",,,FALSE,Library Generation
+Cluster,A cluster of a cell type taxonomy.,,,FALSE,Cell Taxonomy
+CellTypeTaxonomy,A cell type taxonomy.,,,FALSE,Cell Taxonomy
